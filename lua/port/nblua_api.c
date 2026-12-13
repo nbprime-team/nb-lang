@@ -1,0 +1,115 @@
+/* nblua_api.c -- a small embedding API for Lua 5.4 on this platform.
+ *
+ * Two consumers are planned from the same object files:
+ *   - a static library linked into an application (the "binary" form, an
+ *     .hpappdir that runs scripts);
+ *   - a loadable module (nblua.nso) another application opens at run time.
+ *
+ * The point of writing it down here is the allocator: Lua never sees libc.
+ * Every allocation goes through a caller-supplied function, which in an nbapp
+ * is nb_alloc/nb_free from the arena.  That is what keeps a script from
+ * silently growing the firmware heap.
+ */
+#include "lua.h"
+#include "lauxlib.h"
+#include "lualib.h"
+#include <stddef.h>
+#include "nblua.h"
+
+/* 我们的 libc 面很小，声明就在这里，避免拉进 <string.h> */
+void *memcpy(void *d, const void *s, size_t n);
+size_t strlen(const char *s);
+
+struct nblua {
+    lua_State *L;
+    unsigned used, peak, limit;
+    nblua_alloc_fn   memalloc;
+    nblua_free_fn    memfree;
+    nblua_realloc_fn memrealloc;
+};
+
+static void *l_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
+{
+    struct nblua *S = (struct nblua *)ud;
+    void *p;
+
+    if (nsize == 0) {
+        if (ptr) { S->used -= (unsigned)osize; S->memfree(ptr); }
+        return 0;
+    }
+    if (nsize > osize && S->used + (unsigned)(nsize - osize) > S->limit)
+        return 0;                              /* over budget: Lua raises ERR MEM */
+    if (!ptr) {
+        p = S->memalloc((unsigned)nsize);
+        if (!p) return 0;
+        S->used += (unsigned)nsize;
+    } else if (S->memrealloc) {
+        p = S->memrealloc(ptr, (unsigned)nsize);
+        if (!p) return 0;
+        S->used = S->used - (unsigned)osize + (unsigned)nsize;
+    } else {
+        p = S->memalloc((unsigned)nsize);
+        if (!p) return 0;
+        memcpy(p, ptr, osize < nsize ? osize : nsize);
+        S->memfree(ptr);
+        S->used = S->used - (unsigned)osize + (unsigned)nsize;
+    }
+    if (S->used > S->peak) S->peak = S->used;
+    return p;
+}
+
+static int  panic_impl(lua_State *L);
+
+nblua *nblua_open(const nblua_mem *mem, unsigned budget)
+{
+    struct nblua *S;
+    void *raw;
+
+    if (!mem || !mem->alloc || !mem->free) return 0;
+    raw = mem->alloc((unsigned)sizeof(struct nblua));
+    if (!raw) return 0;
+    S = (struct nblua *)raw;
+    S->memalloc = mem->alloc;
+    S->memfree = mem->free;
+    S->memrealloc = mem->realloc;
+    S->used = 0; S->peak = 0; S->limit = budget ? budget : (256u * 1024u);
+    S->L = lua_newstate(l_alloc, S);
+    if (!S->L) { mem->free(raw); return 0; }
+    lua_atpanic(S->L, panic_impl);
+    luaL_openlibs(S->L);           /* 没有它 print/table/string 都不存在 */
+    return S;
+}
+
+static int panic_impl(lua_State *L) { (void)L; return 0; }
+
+void nblua_close(nblua *S)
+{
+    if (!S) return;
+    if (S->L) lua_close(S->L);
+    S->memfree(S);
+}
+
+int nblua_run(nblua *S, const char *code, const char *name)
+{
+    int rc;
+    if (!S || !S->L || !code) return NBLUA_E_ARG;
+    if (luaL_loadbuffer(S->L, code, strlen(code), name ? name : "=script") != LUA_OK)
+        return NBLUA_E_SYNTAX;
+    rc = lua_pcall(S->L, 0, 0, 0);
+    if (rc == LUA_OK) return 0;
+    if (rc == LUA_ERRMEM) return NBLUA_E_MEM;
+    return NBLUA_E_RUN;
+}
+
+const char *nblua_last_error(nblua *S)
+{
+    if (!S || !S->L) return "no state";
+    return lua_tostring(S->L, -1);
+}
+
+void nblua_stats(nblua *S, unsigned *used, unsigned *peak)
+{
+    if (!S) return;
+    if (used) *used = S->used;
+    if (peak) *peak = S->peak;
+}

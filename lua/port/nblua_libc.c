@@ -11,6 +11,7 @@
  */
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>   /* strchr 由 SDK 提供，这里只声明 */
 
 typedef unsigned int uint;
 
@@ -42,8 +43,11 @@ char *strcpy(char *d, const char *s) { char *r = d; while ((*d++ = *s++) != 0) {
 int strcmp(const char *a, const char *b)
 { while (*a && *a == *b) { ++a; ++b; } return (unsigned char)*a - (unsigned char)*b; }
 
+/* strchr 在这里保留：模块（nblua.nbl）只链 liblua + 本文件，没有 SDK 的
+ * libc。应用形态会和 SDK 的同名符号撞车，所以 SDK 那份声明为 weak。 */
 char *strchr(const char *s, int c)
 { for (;; ++s) { if (*s == (char)c) return (char *)s; if (!*s) return 0; } }
+
 
 size_t strspn(const char *s, const char *accept)
 {
@@ -383,7 +387,9 @@ void *luaopen_debug(void) { return 0; }
 void *luaopen_math(void) { return 0; }   /* libm 还没有：math 库暂不提供 */
 
 /* newlib 残留符号：luaL_loadfilex 引用它拿 stdin，我们根本不用 */
-void *_impure_ptr;
+/* newlib 的 reent.h 把它声明成 struct _reent*；定义成 void* 会冲突。
+ * 这里给一个空指针的 reent，libc 的少数函数会读它（errno 之类）。 */
+struct _reent *_impure_ptr;
 
 int __errno_storage;
 int *__errno(void) { return &__errno_storage; }

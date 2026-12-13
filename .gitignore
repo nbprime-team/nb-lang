@@ -6,3 +6,7 @@ build/
 *.nso
 *.nbl
 *.hpappdir/
+
+# 语言移植仍是独立仓库（各有 origin），先移进来，待后续合并。
+/prime-lua/
+/prime-tcc/

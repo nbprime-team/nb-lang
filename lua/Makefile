@@ -46,7 +46,7 @@ build/nblua.nbl: $(OBJ) nblua_pack.ld
 	  -o build/nblua.elf $(OBJ) -lgcc
 	$(PYTHON) $(SDK)/tools/nblpack.py build/nblua.elf $@ --version 0x10000 \
 	    --format 2 --entries nblua_open,nblua_close,nblua_run,nblua_last_error,nblua_stats \
-	    --abi-ledger ../../nbl/abi
+	    --abi-ledger ../../toolchain/abi
 
 build/obj:
 	mkdir -p $@

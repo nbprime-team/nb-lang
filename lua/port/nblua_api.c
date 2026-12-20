@@ -58,6 +58,21 @@ static void *l_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
     return p;
 }
 
+/* 未保护错误（panic）会把控制权交给 abort()——nblua_libc.c 里的 abort 过去是
+ * for(;;){}（死循环，真机 = 看门狗重启）。这里给 abort 一条退路：setjmp 过的
+ * 地方（nblua_open / nblua_eval）用 longjmp 接住，变成普通的失败返回。 */
+extern int  setjmp(void *env);
+extern void longjmp(void *env, int val);
+
+unsigned g_nblua_jmp[16];
+int      g_nblua_armed;
+
+void nblua_panic_abort(void)
+{
+    if (g_nblua_armed) { g_nblua_armed = 0; longjmp(g_nblua_jmp, 1); }
+    for (;;) { }
+}
+
 static int  panic_impl(lua_State *L);
 
 nblua *nblua_open(const nblua_mem *mem, unsigned budget)
@@ -73,10 +88,16 @@ nblua *nblua_open(const nblua_mem *mem, unsigned budget)
     S->memfree = mem->free;
     S->memrealloc = mem->realloc;
     S->used = 0; S->peak = 0; S->limit = budget ? budget : (256u * 1024u);
+    g_nblua_armed = 1;
+    if (setjmp(g_nblua_jmp)) {
+        g_nblua_armed = 0;
+        return 0;                  /* 打开中途出错（多半是内存不够）——别重启 */
+    }
     S->L = lua_newstate(l_alloc, S);
-    if (!S->L) { mem->free(raw); return 0; }
+    if (!S->L) { g_nblua_armed = 0; mem->free(raw); return 0; }
     lua_atpanic(S->L, panic_impl);
     luaL_openlibs(S->L);           /* 没有它 print/table/string 都不存在 */
+    g_nblua_armed = 0;
     return S;
 }
 
@@ -97,16 +118,29 @@ void nblua_close(nblua *S)
     S->memfree(S);
 }
 
-int nblua_run(nblua *S, const char *code, const char *name)
+static int nblua_run_body(nblua *S, const char *code, const char *name)
 {
     int rc;
-    if (!S || !S->L || !code) return NBLUA_E_ARG;
     if (luaL_loadbuffer(S->L, code, strlen(code), name ? name : "=script") != LUA_OK)
         return NBLUA_E_SYNTAX;
     rc = lua_pcall(S->L, 0, 0, 0);
     if (rc == LUA_OK) return 0;
     if (rc == LUA_ERRMEM) return NBLUA_E_MEM;
     return NBLUA_E_RUN;
+}
+
+int nblua_run(nblua *S, const char *code, const char *name)
+{
+    int rc;
+    if (!S || !S->L || !code) return NBLUA_E_ARG;
+    g_nblua_armed = 1;
+    if (setjmp(g_nblua_jmp)) {
+        g_nblua_armed = 0;
+        return NBLUA_E_RUN;
+    }
+    rc = nblua_run_body(S, code, name);
+    g_nblua_armed = 0;
+    return rc;
 }
 
 /* entry 6 (ABI 1.2): one REPL line.
@@ -121,12 +155,11 @@ static void eval_out(const char *s, unsigned n)
     if (nblua_out_sink && s && n) nblua_out_sink(s, n);
 }
 
-int nblua_eval(nblua *S, const char *line)
+static int nblua_eval_body(nblua *S, const char *line)
 {
     unsigned n, i, nres;
     int rc;
 
-    if (!S || !S->L || !line) return NBLUA_E_ARG;
     n = (unsigned)strlen(line);
     if (n + 8 < (unsigned)sizeof g_evalbuf) {
         memcpy(g_evalbuf, "return ", 7);
@@ -151,6 +184,22 @@ int nblua_eval(nblua *S, const char *line)
         lua_settop(S->L, 0);          /* drop the load error, try a statement */
     }
     return nblua_run(S, line, "=stdin");
+}
+
+int nblua_eval(nblua *S, const char *line)
+{
+    int rc;
+    if (!S || !S->L || !line) return NBLUA_E_ARG;
+    lua_settop(S->L, 0);           /* 上一次失败留下的错误对象别攒着 */
+    g_nblua_armed = 1;
+    if (setjmp(g_nblua_jmp)) {
+        g_nblua_armed = 0;
+        lua_settop(S->L, 0);
+        return NBLUA_E_RUN;
+    }
+    rc = nblua_eval_body(S, line);
+    g_nblua_armed = 0;
+    return rc;
 }
 
 const char *nblua_last_error(nblua *S)

@@ -17,7 +17,9 @@ typedef unsigned int uint;
 
 /* 链接进 nbapp 时，mem/str 这几支由 SDK 的 nbapp_libc.c 提供（避免重复定义）；
  * 单独打包成模块时没有 SDK，所以这里保留自己的实现。 */
-void abort(void) { for (;;) {} }   /* Lua 在 luaD_throw 的兜底路径上要它 */
+extern void nblua_panic_abort(void);
+void abort(void) { nblua_panic_abort(); }   /* Lua 在 luaD_throw 的兜底路径上要它
+                                             * —— 不要死循环（真机=看门狗重启） */
 
 int abs(int v) { return v < 0 ? -v : v; }
 

@@ -9,7 +9,7 @@ Lua 5.4.7 的 HP Prime G1 移植，两种形态：
 
 ```
 src/                 Lua 5.4.7 源码
-nblua.h              嵌入 API（内存表 + 5 个入口）
+nblua.h              嵌入 API（内存表 + 7 个入口）
 port/nblua_api.c     入口表实现
 port/nblua_libc.c    Lua 需要的 libc 符号（无 libc 环境）
 nbsetjmp.S           setjmp/longjmp（Lua 错误处理）
@@ -20,7 +20,7 @@ demo/                luademo：通过模块装载并运行脚本
 ## 构建
 
 ```bash
-make            # -> build/liblua.a 与 build/nblua.nbl（ABI 1.0）
+make            # -> build/liblua.a 与 build/nblua.nbl（ABI 1.2）
 ```
 
 ## API
@@ -33,7 +33,13 @@ void (*cl)(nblua *)                       = nb_lib_entry(&lib, 1);
 int (*run)(nblua *, const char *, const char *) = nb_lib_entry(&lib, 2);
 const char *(*err)(nblua *)               = nb_lib_entry(&lib, 3);
 void (*stats)(nblua *, unsigned *, unsigned *) = nb_lib_entry(&lib, 4);
+void (*set_out)(void (*)(const char *, size_t)) = nb_lib_entry(&lib, 5);
+int  (*eval)(nblua *, const char *)       = nb_lib_entry(&lib, 6);
 ```
+
+`nblua_set_output(sink)` 装 print 输出的去处（`set_out`）；`nblua_eval(line)`
+是**一行 REPL**：先试 `return <line>`（是表达式就把值按 `\t` 分隔打到 sink，
+跟 Lua 自己的 REPL 一样），编译不过再当语句跑。REPL 就靠它。
 
 `nblua_mem` 的 `alloc/free/realloc` 由调用方给（nbapp 里就是 arena）；预算由
 `nblua_open(mem, budget)` 限制，超出返回 `NBLUA_E_MEM`。`nblua_run()` 返回

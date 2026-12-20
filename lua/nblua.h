@@ -24,4 +24,7 @@ const char *nblua_last_error(nblua *S);
 void   nblua_stats(nblua *S, unsigned *used, unsigned *peak);
 /* install the print() sink (may be 0 to discard) */
 void   nblua_set_output(void (*sink)(const char *s, size_t n));
+/* one REPL line: `return <line>` if it is an expression (its value(s) go to
+ * the sink), otherwise run it as a statement.  0 or an NBLUA_E_* code. */
+int    nblua_eval(nblua *S, const char *line);
 #endif

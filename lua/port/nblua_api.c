@@ -109,6 +109,50 @@ int nblua_run(nblua *S, const char *code, const char *name)
     return NBLUA_E_RUN;
 }
 
+/* entry 6 (ABI 1.2): one REPL line.
+ *
+ * Try `return <line>` first: if it compiles, an expression prints its
+ * value(s) through the same sink print() uses (tab-separated, like Lua's own
+ * REPL).  If it does not compile, run the line as a statement. */
+static char g_evalbuf[1024];
+
+static void eval_out(const char *s, unsigned n)
+{
+    if (nblua_out_sink && s && n) nblua_out_sink(s, n);
+}
+
+int nblua_eval(nblua *S, const char *line)
+{
+    unsigned n, i, nres;
+    int rc;
+
+    if (!S || !S->L || !line) return NBLUA_E_ARG;
+    n = (unsigned)strlen(line);
+    if (n + 8 < (unsigned)sizeof g_evalbuf) {
+        memcpy(g_evalbuf, "return ", 7);
+        memcpy(g_evalbuf + 7, line, n + 1);
+        if (luaL_loadbuffer(S->L, g_evalbuf, n + 7, "=stdin") == LUA_OK) {
+            rc = lua_pcall(S->L, 0, LUA_MULTRET, 0);
+            if (rc != LUA_OK)
+                return rc == LUA_ERRMEM ? NBLUA_E_MEM : NBLUA_E_RUN;
+            nres = (unsigned)lua_gettop(S->L);
+            for (i = 1; i <= nres; ++i) {
+                const char *s = luaL_tolstring(S->L, (int)i, 0);
+                if (s) {
+                    if (i > 1) eval_out("\t", 1);
+                    eval_out(s, (unsigned)strlen(s));
+                }
+                lua_pop(S->L, 1);
+            }
+            lua_settop(S->L, 0);
+            if (nres) eval_out("\n", 1);
+            return 0;
+        }
+        lua_settop(S->L, 0);          /* drop the load error, try a statement */
+    }
+    return nblua_run(S, line, "=stdin");
+}
+
 const char *nblua_last_error(nblua *S)
 {
     if (!S || !S->L) return "no state";

@@ -43,9 +43,10 @@ build/nblua.nbl: $(OBJ) nblua_pack.ld
 	  -Wl,--undefined=nblua_open -Wl,--undefined=nblua_close \
 	  -Wl,--undefined=nblua_run -Wl,--undefined=nblua_last_error \
 	  -Wl,--undefined=nblua_stats -Wl,--undefined=nblua_set_output \
+	  -Wl,--undefined=nblua_eval \
 	  -o build/nblua.elf $(OBJ) -lgcc
-	$(PYTHON) $(SDK)/tools/nblpack.py build/nblua.elf $@ --version 0x10001 \
-	    --format 2 --entries nblua_open,nblua_close,nblua_run,nblua_last_error,nblua_stats,nblua_set_output \
+	$(PYTHON) $(SDK)/tools/nblpack.py build/nblua.elf $@ --version 0x10002 \
+	    --format 2 --entries nblua_open,nblua_close,nblua_run,nblua_last_error,nblua_stats,nblua_set_output,nblua_eval \
 	    --abi-ledger ../../toolchain/abi
 
 build/obj:

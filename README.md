@@ -1,16 +1,26 @@
 # nb-lang — 语言运行时
 
-Lua 与 C 两条语言路线的收拢点。**目前是"放进来"，还没合并**：
-`prime-lua/` 与 `prime-tcc/` 仍是独立仓库（各有 origin 与发布节奏），
-`lua/` 是本仓库自己产出的模块形态。
+TCC 与 Lua 的库形态都在这里，随本仓库构建、发布为包（`kind = lib`）。
+`prime-lua/`、`prime-tcc/` 是历史的应用形态（独立仓库），不再作为发布来源。
 
-| 路径 | 是什么 | 产物 |
-|---|---|---|
-| `lua/` | Lua 5.4.7 的**模块形态**（供应用 `nb_lib_open` 装载） | `build/nblua.nbl`（5 个入口） |
-| `prime-lua/` | Lua 5.4.7 的**独立应用形态**（整解释器 + 设备侧脚本） | 独立仓库，见其 README |
-| `prime-tcc/` | 片上 C 编译器（TCC 0.9.27 移植） | 独立仓库，见其 README |
+| 路径 | 是什么 | 产物 | 入口 |
+|---|---|---|---|
+| `lua/` | Lua 5.4.7（模块 + 静态库） | `build/nblua.nbl`、`build/liblua.a` | `nblua_open/close/run/last_error/stats` |
+| `tcc/` | TCC 0.9.28（模块） | `build/nbtcc.nbl` | `nbtcc_version/set_host/compile/error/release` |
 
-两条路线共用同一套装载契约（`toolchain/sdk`），差异只在语言运行时本身。
+两者的稳定 API 见各自 README 与头文件（`lua/nblua.h`、`tcc/nbtcc.h`），ABI
+ledger 在 `toolchain/abi/{nblua,nbtcc}.json`，包在
+`nb-package-index/packages/libs/{nblua,nbtcc}/1.0/`。
 
-> **待办**：`prime-lua/`、`prime-tcc/` 的源码合并进本仓库（先移目录、后合并历史）。
-> 合并前它们是 `.gitignore` 排除的独立仓库，不随本仓库提交。
+```bash
+make -C lua      # 模块 + 静态库
+make -C tcc      # 模块
+```
+
+## 约定
+
+- 入口顺序是 ABI：只在末尾追加，追加抬 minor，改语义抬 major；
+- 所有分配走宿主给的分配器（nbapp 里是 arena），退出时归还；
+- 不链接 libc：`lua/port/nblua_libc.c` 与 `tcc/` 的 `hp_libc` 垫片提供所需符号。
+
+`prime-lua/`、`prime-tcc/` 仍保留（`nb-lang/.gitignore` 排除），待合并历史。

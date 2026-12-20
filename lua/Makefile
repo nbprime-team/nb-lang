@@ -11,7 +11,7 @@ PYTHON?= python3
 
 ARCH  := -mcpu=arm926ej-s -marm -mfloat-abi=soft
 CFLAGS:= $(ARCH) -Os -ffreestanding -fno-pic -fno-builtin -fno-stack-protector \
-         -ffunction-sections -fdata-sections -Iport -Isrc -Wno-unused-parameter -DLUA_INT_TYPE=LUA_INT_INT
+         -ffunction-sections -fdata-sections -I. -Iport -Isrc -Wno-unused-parameter -DLUA_INT_TYPE=LUA_INT_INT
 
 CORE  := lapi lctype linit lcode ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes \
          lparser lstate lstring ltable ltm lundump lvm lzio lauxlib lbaselib \
@@ -26,7 +26,7 @@ build/obj/%.o: src/%.c | build/obj
 	$(ARMCC) $(CFLAGS) -c -o $@ $<
 build/obj/nblua_libc.o: port/nblua_libc.c | build/obj
 	$(ARMCC) $(CFLAGS) -c -o $@ $<
-build/obj/nblua_api.o: port/nblua_api.c port/nblua.h | build/obj
+build/obj/nblua_api.o: port/nblua_api.c nblua.h | build/obj
 	$(ARMCC) $(CFLAGS) -c -o $@ $<
 build/obj/nbsetjmp.o: ../nbsetjmp.S | build/obj
 	$(ARMCC) $(ARCH) -c -o $@ $<
@@ -42,10 +42,10 @@ build/nblua.nbl: $(OBJ) nblua_pack.ld
 	  -Wl,-e,nblua_open -Wl,-T,nblua_pack.ld \
 	  -Wl,--undefined=nblua_open -Wl,--undefined=nblua_close \
 	  -Wl,--undefined=nblua_run -Wl,--undefined=nblua_last_error \
-	  -Wl,--undefined=nblua_stats \
+	  -Wl,--undefined=nblua_stats -Wl,--undefined=nblua_set_output \
 	  -o build/nblua.elf $(OBJ) -lgcc
-	$(PYTHON) $(SDK)/tools/nblpack.py build/nblua.elf $@ --version 0x10000 \
-	    --format 2 --entries nblua_open,nblua_close,nblua_run,nblua_last_error,nblua_stats \
+	$(PYTHON) $(SDK)/tools/nblpack.py build/nblua.elf $@ --version 0x10001 \
+	    --format 2 --entries nblua_open,nblua_close,nblua_run,nblua_last_error,nblua_stats,nblua_set_output \
 	    --abi-ledger ../../toolchain/abi
 
 build/obj:

@@ -22,4 +22,6 @@ void   nblua_close(nblua *S);
 int    nblua_run(nblua *S, const char *code, const char *name);
 const char *nblua_last_error(nblua *S);
 void   nblua_stats(nblua *S, unsigned *used, unsigned *peak);
+/* install the print() sink (may be 0 to discard) */
+void   nblua_set_output(void (*sink)(const char *s, size_t n));
 #endif

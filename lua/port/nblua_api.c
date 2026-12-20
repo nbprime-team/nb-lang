@@ -82,6 +82,14 @@ nblua *nblua_open(const nblua_mem *mem, unsigned budget)
 
 static int panic_impl(lua_State *L) { (void)L; return 0; }
 
+/* print() in a script goes through fwrite(..., stdout); the sink is installed
+ * by the host so the app can show the script's output. */
+extern void (*nblua_out_sink)(const char *, size_t);
+void nblua_set_output(void (*sink)(const char *, size_t))
+{
+    nblua_out_sink = sink;
+}
+
 void nblua_close(nblua *S)
 {
     if (!S) return;

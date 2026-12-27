@@ -6,6 +6,7 @@
  * file it was written to, so this is "produce a script and run it".
  */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 #include "nblua.h"
 
 static void *h_alloc(unsigned n) { return nb_alloc((uint32_t)n); }

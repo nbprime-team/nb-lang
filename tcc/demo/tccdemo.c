@@ -7,6 +7,7 @@
  * PRIMELOG ring inside the loaded image; we read it back and show it.
  */
 #include <nbapp.h>
+#include <nbapp_diag.h>
 #include "nbtcc.h"
 #include "elfrun.h"
 

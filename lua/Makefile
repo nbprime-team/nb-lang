@@ -15,10 +15,18 @@ CFLAGS:= $(ARCH) -Os -ffreestanding -fno-pic -fno-builtin -fno-stack-protector \
 
 CORE  := lapi lctype linit lcode ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes \
          lparser lstate lstring ltable ltm lundump lvm lzio lauxlib lbaselib \
-         lcorolib lstrlib ltablib
+         lcorolib lstrlib ltablib lmathlib
 CORE_OBJ := $(addprefix build/obj/,$(CORE:=.o))
 PORT_OBJ := build/obj/nblua_libc.o build/obj/nblua_api.o build/obj/nbsetjmp.o
-OBJ      := $(CORE_OBJ) $(PORT_OBJ)
+
+# math 库要的 libm（sin/cos/log/exp/pow/sqrt…）：openlibm 的那几个源文件，
+# 模块是 freestanding 的，没有 -lm 可链。
+OLM      := $(SDK)/sdk/src/openlibm
+OLM_SRCS := e_acos e_asin e_atan2 e_cosh e_exp e_log e_log10 e_rem_pio2 \
+            e_sinh e_sqrt k_cos k_exp k_rem_pio2 k_sin k_tan s_atan s_ceil s_cos \
+            s_expm1 s_fabs s_modf s_round s_scalbn s_sin s_tan s_tanh s_trunc
+OLM_OBJ  := $(addprefix build/obj/,$(OLM_SRCS:=.o))
+OBJ      := $(CORE_OBJ) $(PORT_OBJ) $(OLM_OBJ)
 
 all: build/liblua.a build/nblua.nbl
 
@@ -28,6 +36,8 @@ build/obj/nblua_libc.o: port/nblua_libc.c | build/obj
 	$(ARMCC) $(CFLAGS) -c -o $@ $<
 build/obj/nblua_api.o: port/nblua_api.c nblua.h | build/obj
 	$(ARMCC) $(CFLAGS) -c -o $@ $<
+build/obj/%.o: $(OLM)/%.c | build/obj
+	$(ARMCC) $(CFLAGS) -I$(OLM) -c -o $@ $<
 build/obj/nbsetjmp.o: ../nbsetjmp.S | build/obj
 	$(ARMCC) $(ARCH) -c -o $@ $<
 
@@ -43,10 +53,10 @@ build/nblua.nbl: $(OBJ) nblua_pack.ld
 	  -Wl,--undefined=nblua_open -Wl,--undefined=nblua_close \
 	  -Wl,--undefined=nblua_run -Wl,--undefined=nblua_last_error \
 	  -Wl,--undefined=nblua_stats -Wl,--undefined=nblua_set_output \
-	  -Wl,--undefined=nblua_eval \
+	  -Wl,--undefined=nblua_eval -Wl,--undefined=nblua_set_host \
 	  -o build/nblua.elf $(OBJ) -lgcc
-	$(PYTHON) $(SDK)/tools/nblpack.py build/nblua.elf $@ --version 0x10002 \
-	    --format 2 --entries nblua_open,nblua_close,nblua_run,nblua_last_error,nblua_stats,nblua_set_output,nblua_eval \
+	$(PYTHON) $(SDK)/tools/nblpack.py build/nblua.elf $@ --version 0x10003 \
+	    --format 2 --entries nblua_open,nblua_close,nblua_run,nblua_last_error,nblua_stats,nblua_set_output,nblua_eval,nblua_set_host \
 	    --abi-ledger ../../toolchain/abi
 
 build/obj:

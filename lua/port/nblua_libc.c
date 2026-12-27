@@ -386,7 +386,6 @@ void *luaopen_io(void) { return 0; }
 void *luaopen_os(void) { return 0; }
 void *luaopen_utf8(void) { return 0; }
 void *luaopen_debug(void) { return 0; }
-void *luaopen_math(void) { return 0; }   /* libm 还没有：math 库暂不提供 */
 
 /* newlib 残留符号：luaL_loadfilex 引用它拿 stdin，我们根本不用 */
 /* newlib 的 reent.h 把它声明成 struct _reent*；定义成 void* 会冲突。
@@ -436,4 +435,15 @@ size_t fwrite(const void *ptr, size_t size, size_t nmemb, nblua_file *f)
     (void)f;
     if (nblua_out_sink) nblua_out_sink((const char *)ptr, n);
     return nmemb;
+}
+
+/* openlibm 的 s_scalbn 要它 */
+double copysign(double x, double y)
+{
+    union { double d; unsigned long long u; } ux, uy;
+
+    ux.d = x;
+    uy.d = y;
+    ux.u = (ux.u & ~(1ULL << 63)) | (uy.u & (1ULL << 63));
+    return ux.d;
 }

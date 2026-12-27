@@ -74,6 +74,7 @@ void nblua_panic_abort(void)
 }
 
 static int  panic_impl(lua_State *L);
+static int  l_host(lua_State *L);
 
 nblua *nblua_open(const nblua_mem *mem, unsigned budget)
 {
@@ -97,11 +98,47 @@ nblua *nblua_open(const nblua_mem *mem, unsigned budget)
     if (!S->L) { g_nblua_armed = 0; mem->free(raw); return 0; }
     lua_atpanic(S->L, panic_impl);
     luaL_openlibs(S->L);           /* 没有它 print/table/string 都不存在 */
+    lua_pushcfunction(S->L, l_host);
+    lua_setglobal(S->L, "host");
     g_nblua_armed = 0;
     return S;
 }
 
 static int panic_impl(lua_State *L) { (void)L; return 0; }
+
+/* ---- 宿主函数桥 ---- */
+static nblua_host_fn g_hostfn;
+
+void nblua_set_host(nblua_host_fn fn) { g_hostfn = fn; }
+
+static int l_host(lua_State *L)
+{
+    const char *name = luaL_checkstring(L, 1);
+    int top = lua_gettop(L);
+    double args[8];
+    int na = 0, i;
+    const char *sarg = "";
+    int sarglen = 0;
+    char sout[192];
+
+    for (i = 2; i <= top; i++) {
+        int t = lua_type(L, i);
+        if (t == LUA_TNUMBER) {
+            if (na < 8) args[na++] = (double)lua_tonumber(L, i);
+        } else if (t == LUA_TSTRING) {
+            sarg = lua_tolstring(L, i, (size_t *)&sarglen);
+            if (sarglen < 0) sarglen = 0;
+        }
+    }
+    sout[0] = 0;
+    if (!g_hostfn ||
+        g_hostfn(name, na, args, sarg, sarglen, sout, (unsigned)sizeof sout) != 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, sout);
+    return 1;
+}
 
 /* print() in a script goes through fwrite(..., stdout); the sink is installed
  * by the host so the app can show the script's output. */

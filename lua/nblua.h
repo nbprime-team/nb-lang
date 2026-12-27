@@ -27,4 +27,12 @@ void   nblua_set_output(void (*sink)(const char *s, size_t n));
 /* one REPL line: `return <line>` if it is an expression (its value(s) go to
  * the sink), otherwise run it as a statement.  0 or an NBLUA_E_* code. */
 int    nblua_eval(nblua *S, const char *line);
+
+/* 宿主函数桥：脚本里调 host(name, 数字..., 字符串?) -> C 回调。
+ * 回调签名见 nblua_host_fn；返回 0 = 成功（sout 里的字符串交给 Lua），
+ * 非 0 = 失败（Lua 拿到 nil）。没有装回调时 host() 恒返回 nil。 */
+typedef int (*nblua_host_fn)(const char *name, int nargs, const double *args,
+                             const char *sarg, int sarglen,
+                             char *sout, unsigned scap);
+void   nblua_set_host(nblua_host_fn fn);
 #endif

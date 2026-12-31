@@ -13,3 +13,6 @@ build/
 
 # tcc: generated from include/tccdefs.h
 tcc/src/tccdefs_.h
+__pycache__/
+*.pyc
+gen/

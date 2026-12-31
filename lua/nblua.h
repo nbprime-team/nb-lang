@@ -20,6 +20,9 @@ enum { NBLUA_E_ARG = 1, NBLUA_E_SYNTAX = 2, NBLUA_E_RUN = 3, NBLUA_E_MEM = 4 };
 nblua *nblua_open(const nblua_mem *mem, unsigned budget);
 void   nblua_close(nblua *S);
 int    nblua_run(nblua *S, const char *code, const char *name);
+/* 同上，但显式给长度：用来跑 lua 字节码（string.dump 的产物，里面有 NUL，
+ * strlen 走不通）。ABI 1.4 追加。 */
+int    nblua_runbuf(nblua *S, const char *code, unsigned len, const char *name);
 const char *nblua_last_error(nblua *S);
 void   nblua_stats(nblua *S, unsigned *used, unsigned *peak);
 /* install the print() sink (may be 0 to discard) */

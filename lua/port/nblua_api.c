@@ -155,10 +155,11 @@ void nblua_close(nblua *S)
     S->memfree(S);
 }
 
-static int nblua_run_body(nblua *S, const char *code, const char *name)
+static int nblua_runbuf_body(nblua *S, const char *code, unsigned len,
+                             const char *name)
 {
     int rc;
-    if (luaL_loadbuffer(S->L, code, strlen(code), name ? name : "=script") != LUA_OK)
+    if (luaL_loadbuffer(S->L, code, (size_t)len, name ? name : "=script") != LUA_OK)
         return NBLUA_E_SYNTAX;
     rc = lua_pcall(S->L, 0, 0, 0);
     if (rc == LUA_OK) return 0;
@@ -166,7 +167,7 @@ static int nblua_run_body(nblua *S, const char *code, const char *name)
     return NBLUA_E_RUN;
 }
 
-int nblua_run(nblua *S, const char *code, const char *name)
+int nblua_runbuf(nblua *S, const char *code, unsigned len, const char *name)
 {
     int rc;
     if (!S || !S->L || !code) return NBLUA_E_ARG;
@@ -175,9 +176,15 @@ int nblua_run(nblua *S, const char *code, const char *name)
         g_nblua_armed = 0;
         return NBLUA_E_RUN;
     }
-    rc = nblua_run_body(S, code, name);
+    rc = nblua_runbuf_body(S, code, len, name);
     g_nblua_armed = 0;
     return rc;
+}
+
+int nblua_run(nblua *S, const char *code, const char *name)
+{
+    if (!code) return NBLUA_E_ARG;
+    return nblua_runbuf(S, code, (unsigned)strlen(code), name);
 }
 
 /* entry 6 (ABI 1.2): one REPL line.

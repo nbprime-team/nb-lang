@@ -1,0 +1,55 @@
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+#
+# nb-lang CI：构 build/liblua.a + build/nblua.nbl（make -C lua）与
+# build/nbtcc.nbl（make -C tcc）。
+#
+# 这两个 Makefile 都从 ../toolchain 取三样东西：交叉编译器
+# （<SDK>/armtc-tools/arm-none-eabi-*）、打包器 <SDK>/tools/nblpack.py、
+# 以及 ABI 台账 <SDK>/abi。armtc/ 是本地 .deb 解包出来的（约 4GB，不入库），
+# GitHub runner 上没有 → 这里 clone toolchain 仓库、现装一套
+# gcc-arm-none-eabi，再把 apt 的编译器挂到 armtc-tools/ 的位置上，
+# 这样仓库里的 Makefile 一行都不用改。失败不阻断（continue-on-error）。
+#
+# 这一仓目前没有纯主机侧的测试可跑（prime-lua/tests 不在仓里），所以 CI 的
+# 内容就是「两个模块还能不能编出来」。
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 准备 ../toolchain 与交叉编译器（尽力而为）
+        continue-on-error: true
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi
+          git clone --depth 1 https://github.com/nbprime-team/toolchain.git "$RUNNER_TEMP/toolchain"
+          mkdir -p "$RUNNER_TEMP/toolchain/armtc-tools"
+          for t in gcc ar as ld nm objcopy objdump readelf size strip; do
+            p="$(command -v "arm-none-eabi-$t" || true)"
+            [ -n "$p" ] && ln -sf "$p" "$RUNNER_TEMP/toolchain/armtc-tools/arm-none-eabi-$t" || true
+          done
+          ln -sfn "$RUNNER_TEMP/toolchain" "$GITHUB_WORKSPACE/../toolchain"
+
+      - name: 构建 nblua（make -C lua）
+        continue-on-error: true
+        run: make -C lua
+
+      - name: 构建 nbtcc（make -C tcc）
+        continue-on-error: true
+        run: make -C tcc

@@ -1,7 +1,7 @@
 # nbtcc — TCC 作为可装载库
 
-TCC 0.9.28 的 HP Prime G1 移植，封装成 NBL2 模块：应用用 `nb_lib_open_req()`
-装载后按索引调用，把 C 源码编译成 ELF。
+TCC 0.9.28 的 HP Prime G1 移植，封装成 NBL2 模块：应用用 `nb_open_lib()` 装载后
+按索引调用，把 C 源码编译成 ELF。
 
 ```
 src/                 TCC 源码（tinycc-mob，随本仓库分发）
@@ -26,14 +26,18 @@ make size
 ## API
 
 ```c
-nb_lib lib;
-nb_lib_open_req(&lib, "nbtcc.nbl", NBL_VER(1, 0));
-unsigned (*ver)(void)            = nb_lib_entry(&lib, 0);  /* nbtcc_version */
-int (*set_host)(const nbtcc_host *)= nb_lib_entry(&lib, 1);
+#include <nbapp.h>
+nb_lib_ctx *c = nb_open_lib(&(const nb_lib_desc){
+    "nbtcc.nbl", NBL_VER(1, 0), NB_LIB_APP_SCOPED});
+if (!c) { /* nb_lib_last_error() */ }
+
+unsigned (*ver)(void)               = nb_lib_entry_checked(c, 0);  /* nbtcc_version */
+int (*set_host)(const nbtcc_host *) = nb_lib_entry_checked(c, 1);
 int (*compile)(const char *, const char *, const char *,
-               const char *const *, int) = nb_lib_entry(&lib, 2);
-const char *(*err)(void)         = nb_lib_entry(&lib, 3);
-void (*release)(void)            = nb_lib_entry(&lib, 4);
+               const char *const *, int) = nb_lib_entry_checked(c, 2);
+const char *(*err)(void)            = nb_lib_entry_checked(c, 3);
+void (*release)(void)               = nb_lib_entry_checked(c, 4);
+nb_close_lib(c);
 ```
 
 宿主表（`nbtcc.h`）：`abi`、`alloc`、`free`、`realloc`、`alloc_size`、`log`。

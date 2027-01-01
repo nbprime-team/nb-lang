@@ -9,7 +9,7 @@ Lua 5.4.7 的 HP Prime G1 移植，两种形态：
 
 ```
 src/                 Lua 5.4.7 源码
-nblua.h              嵌入 API（内存表 + 7 个入口）
+nblua.h              嵌入 API（内存表 + 9 个入口）
 port/nblua_api.c     入口表实现
 port/nblua_libc.c    Lua 需要的 libc 符号（无 libc 环境）
 nbsetjmp.S           setjmp/longjmp（Lua 错误处理）
@@ -20,21 +20,21 @@ demo/                luademo：通过模块装载并运行脚本
 ## 构建
 
 ```bash
-make            # -> build/liblua.a 与 build/nblua.nbl（ABI 1.2）
+make            # -> build/liblua.a 与 build/nblua.nbl（ABI 1.4）
 ```
 
 ## API
 
 ```c
-nb_lib lib;
-nb_lib_open_req(&lib, "nblua.nbl", NBL_VER(1, 0));
-nblua *(*op)(const nblua_mem *, unsigned) = nb_lib_entry(&lib, 0);
-void (*cl)(nblua *)                       = nb_lib_entry(&lib, 1);
-int (*run)(nblua *, const char *, const char *) = nb_lib_entry(&lib, 2);
-const char *(*err)(nblua *)               = nb_lib_entry(&lib, 3);
-void (*stats)(nblua *, unsigned *, unsigned *) = nb_lib_entry(&lib, 4);
-void (*set_out)(void (*)(const char *, size_t)) = nb_lib_entry(&lib, 5);
-int  (*eval)(nblua *, const char *)       = nb_lib_entry(&lib, 6);
+#include <nbapp.h>
+nb_lib_ctx *c = nb_open_lib(&(const nb_lib_desc){
+    "nblua.nbl", NBL_VER(1, 4), NB_LIB_APP_SCOPED});
+if (!c) { /* nb_lib_last_error() */ }
+
+nblua *(*op)(const nblua_mem *, unsigned)      = nb_lib_entry_checked(c, 0);
+int (*runbuf)(nblua *, const char *, unsigned, const char *) = nb_lib_entry_checked(c, 8);
+/* …其它入口按 ABI 用 nb_lib_entry_checked(c, i) 取；顺序见 toolchain/abi/nblua.json */
+nb_close_lib(c);   /* 也可省略：nb_main 返回时 SDK 兜底关闭 */
 ```
 
 `nblua_set_output(sink)` 装 print 输出的去处（`set_out`）；`nblua_eval(line)`

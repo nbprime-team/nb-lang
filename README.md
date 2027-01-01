@@ -1,6 +1,6 @@
 # nb-lang — 语言运行时（Lua / TCC）
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）**
+> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）**
 
 Lua 5.4.7 与 TCC 0.9.28 的模块形态、源码与示例都在这里，随本仓库构建、发布为包
 （`kind = lib`）。
